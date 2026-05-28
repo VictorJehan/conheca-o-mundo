@@ -26,6 +26,7 @@ import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import axios from "axios";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as ImagePicker from "expo-image-picker";
 
 // ─── Firebase Config ────────────────────────────────────────────────────────
 const firebaseConfig = {
@@ -205,7 +206,9 @@ function Login({ navigation }) {
             {loading ? (
               <ActivityIndicator color="#fff" />
             ) : (
-              <Text style={styles.primaryButtonText}>Entrar</Text>
+              <Text style={styles.primaryButtonText} onPress={login}>
+                Entrar
+              </Text>
             )}
           </TouchableOpacity>
 
@@ -715,17 +718,35 @@ function Perfil({ navigation }) {
   }
 
   async function sair() {
-    Alert.alert("Sair", "Deseja realmente sair?", [
-      { text: "Cancelar", style: "cancel" },
-      {
-        text: "Sair",
-        style: "destructive",
-        onPress: async () => {
-          await signOut(auth);
-          navigation.replace("Login");
+    Alert.alert(
+      "Sair",
+      "Deseja realmente sair?",
+      [
+        {
+          text: "Cancelar",
+          style: "cancel",
         },
-      },
-    ]);
+        {
+          text: "Sair",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await signOut(auth);
+
+              // volta para tela de login
+              navigation.reset({
+                index: 0,
+                routes: [{ name: "Login" }],
+              });
+            } catch (error) {
+              console.log(error);
+              Alert.alert("Erro", "Não foi possível sair da conta.");
+            }
+          },
+        },
+      ],
+      { cancelable: true },
+    );
   }
 
   function MenuItem({ icon, label, onPress, danger }) {
@@ -1005,12 +1026,60 @@ function AlterarFoto({ navigation }) {
   }, []);
 
   // Placeholder: opens image picker (requires expo-image-picker in real project)
-  function escolherGaleria() {
-    Alert.alert(
-      "Galeria",
-      "Esta funcionalidade requer expo-image-picker instalado no projeto Expo.",
-    );
+  async function escolherGaleria() {
+    try {
+      // pedir permissão
+      const permissionResult =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (!permissionResult.granted) {
+        Alert.alert(
+          "Permissão negada",
+          "É necessário permitir acesso à galeria.",
+        );
+        return;
+      }
+
+      // abrir galeria
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 1,
+      });
+
+      // usuário cancelou
+      if (result.canceled) return;
+
+      // pegar imagem
+      const imageUri = result.assets[0].uri;
+
+      // atualizar preview
+      setFoto(imageUri);
+
+      // salvar no AsyncStorage
+      const raw = await AsyncStorage.getItem(PROFILE_KEY);
+      const stored = raw ? JSON.parse(raw) : {};
+
+      await AsyncStorage.setItem(
+        PROFILE_KEY,
+        JSON.stringify({
+          ...stored,
+          foto: imageUri,
+        }),
+      );
+
+      Alert.alert("Sucesso", "Foto atualizada!");
+    } catch (error) {
+      console.log(error);
+      Alert.alert("Erro", "Não foi possível selecionar a imagem.");
+    }
   }
+
+  <TouchableOpacity
+    style={styles.outlineButton}
+    onPress={escolherGaleria}
+  ></TouchableOpacity>;
 
   function tirarFoto() {
     Alert.alert(
